@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.safetensors binary
+*.safetensors linguist-generated=true
+evidence/** linguist-generated=true
