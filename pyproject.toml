@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pivotferry"
+version = "0.1.0"
+description = "Conditional action flows and contact-aware control for PushT"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2,<3", "torch>=2.5,<3", "numcodecs>=0.14,<1", "safetensors>=0.5,<1",
+  "gym-pusht==0.1.8", "pymunk>=6.6,<7", "gymnasium>=1,<2", "requests>=2.32,<3"
+]
+
+[project.optional-dependencies]
+server = ["fastapi>=0.115,<1", "pydantic>=2.9,<3", "uvicorn>=0.34,<1"]
+test = ["pytest>=8", "pytest-cov>=6", "ruff>=0.11", "httpx>=0.27,<1"]
+
+[project.scripts]
+pivotferry = "pivotferry.cli:main"
+
+[tool.setuptools]
+packages = ["pivotferry"]
+
+[tool.setuptools.package-data]
+pivotferry = ["viewer.html", "recorded.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "RUF"]
+ignore = ["RUF001","RUF002","RUF003"]
