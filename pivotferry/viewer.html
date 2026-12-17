@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>PivotFerry · contact replay</title>
+<style>
+:root{color-scheme:dark;--bg:#10191d;--panel:#17272d;--dim:#a1b7bc;--fg:#eef4ed;--accent:#8df3c7;--hot:#ffb56b;--line:#35515a}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;margin:0 auto;max-width:1050px;padding:26px 24px}h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-1px;margin:6px 0 10px}h2{font-size:20px}code,.tag,output{font:600 14px/1.5 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}.tag{color:var(--accent);letter-spacing:1px}p{color:var(--dim)}
+header,.spread,nav,.legend{display:flex;align-items:center;gap:9px 15px;flex-wrap:wrap}
+header,.spread{justify-content:space-between}header{padding-bottom:10px;border-bottom:1px solid var(--line)}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(370px,100%),1fr));gap:16px;margin:16px auto}
+article{padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-width:0}
+canvas{display:block;width:100%;height:auto;max-width:456px;margin:12px auto;border-radius:7px;background:#122126}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;color:var(--dim);font-size:12px}.metrics code{display:block;color:var(--fg);font-size:16px}.signal{height:64px}
+button,input,select{font:inherit;color:var(--fg);accent-color:var(--accent);cursor:pointer}
+button,select{border:1px solid var(--line);background:var(--panel);padding:6px 11px;border-radius:7px}
+button:hover,select:hover{border-color:var(--accent)}#play{background:var(--accent);color:var(--bg);font-weight:700;min-width:70px}
+input{flex:1 1 150px;min-width:100px}nav{margin:16px 0 8px}.legend{color:var(--dim);font-size:13px}
+strong{color:var(--accent)}.alert{color:var(--hot)}.reason{font-size:13px;margin-top:10px;min-height:20px}
+footer{font-size:13px;margin-top:20px}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--hot)}
+@media(max-width:580px){body{padding:16px 12px}nav{gap:6px}input{order:6;flex-basis:100%}article{padding:12px}code,.tag,output{font-size:12px}}
+</style>
+<header><span class="tag">PIVOTFERRY / REPLAY</span><code id="meta"></code></header>
+<h1>What happens after contact?</h1>
+<p>Compare recorded observations on a shared clock. A finished episode holds its last frame.</p>
+<nav aria-label="Playback">
+<button id="play">Play</button>
+<button id="prev" aria-label="Previous step">−1</button><button id="next" aria-label="Next step">+1</button>
+<input id="tick" type="range" min="1" value="1" aria-label="Control tick">
+<output id="at"></output><select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+<button id="alarm">Next replan</button>
+</nav>
+<div class="legend"><strong>▧ Goal</strong><span>● Tool</span><span style="color:#adc9ff">■ Block</span><span class="alert">＋ Issued target</span><span>○ Applied target</span></div>
+<section id="lanes"></section>
+<template id="lane"><article>
+<div class="spread"><h2></h2><code class="status"></code></div>
+<canvas class="table" width="768" height="768" aria-label="Recorded positions, tool path and target" role="img"></canvas>
+<div class="metrics"><div>Reward<code></code></div><div>Lag estimate<code></code></div><div>Drift · px<code></code></div></div>
+<canvas class="signal" width="860" height="128" role="img" aria-label="Reward over elapsed time. Orange bars show innovation-triggered replans."></canvas>
+<p class="reason"></p></article></template>
+<footer><p>The line below each view is the complete reward trace. Orange ticks mark unscheduled replans. The lag estimate is computed before observing the effect of the current command. Positions are rendered from logged simulator states at 10 Hz.</p></footer>
+<script type="application/json" id="payload">{{trace}}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("payload").textContent);
+const summary=data.runs[0].summary;
+const end=Math.max(...data.runs.map(r=>r.rows.length));
+$("meta").textContent="PushT  ·  "+summary.regime+"  /  seed "+summary.seed;
+$("tick").max=end;
+const lanes=data.runs.map(r=>{
+  const lane=$("lane").content.firstElementChild.cloneNode(true);
+  lane.querySelector("h2").textContent=r.name;
+  $("lanes").append(lane);
+  return {lane,r};
+});
+let playing=false,previous=0;
+function stroke(c,points,color,w=1.5){
+  if(!points.length)return;
+  c.beginPath();c.moveTo(...points[0]);
+  for(let i=1;i<points.length;i++)c.lineTo(...points[i]);
+  c.strokeStyle=color;c.lineWidth=w;c.stroke();
+}
+function dot(c,x,y,r,outline,body){
+  c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fillStyle=body;c.fill();c.strokeStyle=outline;c.lineWidth=2;c.stroke();
+}
+function shape(c,pose,edge,fill,dash){
+  c.save();c.translate(pose[0],pose[1]);c.rotate(pose[2]);c.beginPath();
+  data.shape.forEach(([x,y],i)=>{if(!i)c.moveTo(x,y);else c.lineTo(x,y)});
+  c.closePath();c.fillStyle=fill;c.fill();c.lineWidth=2;c.setLineDash(dash);c.strokeStyle=edge;c.stroke();c.restore();
+}
+function frame({lane,r},tick){
+  const idx=Math.min(tick,r.rows.length)-1,row=r.rows[idx],now=row.after,d=row.decision;
+  const status=lane.querySelector(".status");
+  status.textContent=row.success?"Success · "+row.tick:tick>=r.rows.length?"Stopped · "+row.tick:"Running";
+  status.style.color=row.success?"#8df3c7":tick>=r.rows.length?"#ffb56b":"#a1b7bc";
+  const c=lane.querySelector(".table").getContext("2d");
+  c.setTransform(1.5,0,0,1.5,0,0);c.clearRect(0,0,512,512);
+  for(let a=64;a<512;a+=64){
+    stroke(c,[[a,0],[a,512]],"#284047",1);stroke(c,[[0,a],[512,a]],"#284047",1);
+  }
+  c.strokeStyle="#57737a";c.strokeRect(5,5,501,501);
+  shape(c,data.goal,"#8df3c7","#21463f",[5,4]);
+  stroke(c,r.rows.slice(0,idx+1).map(a=>a.after.slice(0,2)),"#64828b",1.5);
+  stroke(c,r.rows.slice(Math.max(0,idx-18),idx+1).map(a=>a.after.slice(0,2)),"#e5f1f4",2);
+  shape(c,now.slice(2),"#adc9ff","#6d97e4bd",[]);
+  dot(c,now[0],now[1],15,"#10191d","#f6f4ea");
+  dot(c,...row.applied,6,"#fff","#0000");
+  const [x,y]=row.action;
+  stroke(c,[[x-9,y],[x+9,y]],"#ffb56b",3);stroke(c,[[x,y-9],[x,y+9]],"#ffb56b",3);
+  const stats=lane.querySelectorAll(".metrics code");
+  [row.reward.toFixed(3),d.retention.toFixed(2),d.divergence_px.toFixed(2)].forEach((s,i)=>stats[i].textContent=s);
+  const g=lane.querySelector(".signal").getContext("2d");
+  g.clearRect(0,0,860,128);
+  const at=i=>8+i*844/Math.max(1,end-1);
+  stroke(g,r.rows.map((v,i)=>[at(i),114-v.reward*104]),"#8df3c7",3);
+  r.rows.forEach((v,i)=>{if(v.decision.reason==="innovation")stroke(g,[[at(i),108],[at(i),126]],"#ffb56b",3)});
+  stroke(g,[[at(tick-1),0],[at(tick-1),128]],"#ffffff",2);
+  const note=lane.querySelector(".reason");
+  note.textContent=d.reason+"  ·  candidate "+(d.chosen+1)+"  /  command "+d.step+"  /  lookahead "+d.cut;
+  note.classList.toggle("alert",d.reason==="innovation");
+}
+function show(t){
+  $("tick").value=t;
+  const now=$("tick").valueAsNumber;
+  $("at").textContent=String(now).padStart(3,"0")+" / "+end;
+  lanes.forEach(l=>frame(l,now));
+}
+function stop(){playing=false;$("play").textContent="Play"}
+function advance(ts){
+  if(!playing)return;
+  if(ts-previous>=100/Number($("speed").value)){
+    show($("tick").valueAsNumber+1);previous=ts;
+    if($("tick").valueAsNumber===end)stop();
+  }
+  if(playing)requestAnimationFrame(advance);
+}
+$("play").onclick=()=>{
+  if(playing)return stop();
+  if($("tick").valueAsNumber===end)show(1);
+  playing=true;$("play").textContent="Pause";previous=performance.now();requestAnimationFrame(advance);
+};
+$("tick").oninput=()=>{stop();show($("tick").valueAsNumber)};
+$("prev").onclick=()=>{stop();show($("tick").valueAsNumber-1)};
+$("next").onclick=()=>{stop();show($("tick").valueAsNumber+1)};
+$("alarm").onclick=()=>{
+  stop();
+  const current=$("tick").valueAsNumber;
+  const marks=data.runs.flatMap(r=>r.rows.filter(f=>f.tick>current&&f.decision.planned).map(f=>f.tick));
+  show(marks.length?Math.min(...marks):1);
+};
+show(1);
+</script></html>
