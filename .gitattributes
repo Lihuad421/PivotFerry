@@ -2,3 +2,4 @@
 *.safetensors binary
 *.safetensors linguist-generated=true
 evidence/** linguist-generated=true
+models/flow/layers/** linguist-generated=true
