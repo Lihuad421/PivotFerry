@@ -1,0 +1,26 @@
+{
+  "system": "Windows",
+  "python": "3.12.3",
+  "processor": "Intel Core i9-13900H",
+  "device": "cpu",
+  "packages": {
+    "fastapi": "0.168.2",
+    "gym-pusht": "0.1.8",
+    "gymnasium": "1.4.0",
+    "httpx": "0.29.0",
+    "numcodecs": "0.17.1",
+    "numpy": "2.5.5",
+    "opencv-python": "4.14.0.94",
+    "pydantic": "2.14.4",
+    "pygame": "2.6.1",
+    "pymunk": "6.11.1",
+    "pytest": "9.2.0",
+    "pytest-cov": "7.1.0",
+    "requests": "2.34.2",
+    "ruff": "0.17.8",
+    "safetensors": "0.8.0",
+    "shapely": "2.2.0",
+    "torch": "2.16.0+cpu",
+    "uvicorn": "0.58.0"
+  }
+}
