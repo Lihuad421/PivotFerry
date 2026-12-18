@@ -41,4 +41,3 @@ tmp/
 checkpoints/
 replay.html
 demo.html
-!models/flow/policy-020000.safetensors
